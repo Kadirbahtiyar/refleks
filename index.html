@@ -118,8 +118,10 @@ td:first-child,th:first-child{text-align:left}
   <h2 id="plTitle">Oyuncular</h2>
   <div id="plList"></div>
   <div id="hostCfg">
+   <h2>Format</h2><div class="row" id="lFormat"></div>
+   <p class="muted" id="fmtDesc" style="margin-top:6px"></p>
    <h2>Oyun modu</h2><div id="lModes"></div>
-   <h2>Kişi başı deneme</h2><div class="row" id="lTries"></div>
+   <div id="triesBox"><h2>Kişi başı deneme</h2><div class="row" id="lTries"></div></div>
   </div>
   <p class="muted" id="lobbyMsg" style="margin-top:12px;text-align:center"></p>
  </div>
@@ -390,7 +392,7 @@ $("resetBtn").onclick=()=>{if(!resetArm){resetArm=true;$("resetBtn").textContent
  const d=load();store({players:{},pairs:{},practice:d.practice||{}});showTable(tableFrom)};
 
 /* ---------- çevrim içi oda (Supabase Realtime) ---------- */
-const net={sb:null,ch:null,code:"",me:"",name:"",host:false,hostId:"",joinedAt:0,players:[],roster:[],res:{},i:-1,running:false,mode:"classic",tries:5,timer:null};
+const net={sb:null,ch:null,code:"",me:"",name:"",host:false,hostId:"",joinedAt:0,players:[],roster:[],res:{},i:-1,running:false,mode:"mix",tries:5,timer:null,format:"normal",alive:[],out:[],round:0};
 const LETTERS="ABCDEFGHJKMNPQRSTUVWXYZ";
 function rid(){return Math.random().toString(36).slice(2,10)}
 function sbClient(){if(!net.sb){if(!window.supabase||!ONLINE)return null;net.sb=window.supabase.createClient(SUPA_URL,SUPA_KEY)}return net.sb}
@@ -419,7 +421,8 @@ function enterRoom(code,host){
  ch.on("broadcast",{event:"trial"},({payload})=>onTrial(payload));
  ch.on("broadcast",{event:"res"},({payload})=>onRes(payload));
  ch.on("broadcast",{event:"end"},()=>onEnd());
- ch.on("broadcast",{event:"lobby"},({payload})=>{if(!net.host){net.mode=payload.mode;net.tries=payload.tries;renderLobby()}});
+ ch.on("broadcast",{event:"elim"},({payload})=>onElim(payload));
+ ch.on("broadcast",{event:"lobby"},({payload})=>{if(!net.host){net.mode=payload.mode;net.tries=payload.tries;net.format=payload.format||"normal";renderLobby()}});
  ch.subscribe(async s=>{
   if(s==="SUBSCRIBED"){await ch.track({name,host,joinedAt:net.joinedAt});history.replaceState(null,"","?oda="+code);show("lobby");renderLobby();
    if(!host)setTimeout(()=>{if(net.ch===ch&&!net.hostId){leaveRoom();$("joinMsg").textContent="Bu kodla açık bir oda bulunamadı.";show("join")}},5000)}
@@ -436,7 +439,7 @@ function onPresence(){
  if(!net.hostId&&net.players.length&&!net.host&&Date.now()-net.joinedAt>5000){ // kurucu ayrıldı
   if(net.running||$("lobby").classList.contains("on")){leaveRoom();$("joinMsg").textContent="Oda kurucusu ayrıldı.";show("join");return}
  }
- if(net.host)send("lobby",{mode:net.mode,tries:net.tries});
+ if(net.host)send("lobby",{mode:net.mode,tries:net.tries,format:net.format});
  if($("lobby").classList.contains("on"))renderLobby();
 }
 function renderLobby(){
@@ -448,40 +451,71 @@ function renderLobby(){
  $("roomStart").style.display=net.host?"block":"none";
  if(net.host){
   const m=$("lModes");m.innerHTML="";
-  for(const k in MODES){const b=document.createElement("button");b.className="mode"+(k===net.mode?" sel":"");b.innerHTML="<b>"+MODES[k].name+"</b><span>"+MODES[k].desc+"</span>";b.onclick=()=>{net.mode=k;send("lobby",{mode:net.mode,tries:net.tries});renderLobby()};m.appendChild(b)}
-  chips($("lTries"),[3,5,10],net.tries,v=>{net.tries=v;send("lobby",{mode:net.mode,tries:net.tries});renderLobby()});
+  for(const k in MODES){const b=document.createElement("button");b.className="mode"+(k===net.mode?" sel":"");b.innerHTML="<b>"+MODES[k].name+"</b><span>"+MODES[k].desc+"</span>";b.onclick=()=>{net.mode=k;send("lobby",{mode:net.mode,tries:net.tries,format:net.format});renderLobby()};m.appendChild(b)}
+  const F={"Normal":"normal","Eleme Arenası":"arena"};
+  chips($("lFormat"),Object.keys(F),Object.keys(F).find(k=>F[k]===net.format),v=>{net.format=F[v];send("lobby",{mode:net.mode,tries:net.tries,format:net.format});renderLobby()});
+  $("fmtDesc").textContent=net.format==="arena"?"Her turda en yavaş ya da hata yapan elenir. Son kalan kazanır! (En az 2 kişi)":"Herkes aynı sayıda deneme yapar, en iyi ortalama kazanır.";
+  $("triesBox").style.display=net.format==="arena"?"none":"block";
+  chips($("lTries"),[3,5,10],net.tries,v=>{net.tries=v;send("lobby",{mode:net.mode,tries:net.tries,format:net.format});renderLobby()});
   $("lobbyMsg").textContent=ps.length<2?"Arkadaşların kodla ya da davet linkiyle katılabilir.":"Herkes geldiyse Başlat'a bas.";
- }else $("lobbyMsg").textContent="Mod: "+MODES[net.mode].name+" · "+net.tries+" deneme — kurucunun başlatması bekleniyor…";
+ }else $("lobbyMsg").textContent=(net.format==="arena"?"⚔️ Eleme Arenası · ":"")+"Mod: "+MODES[net.mode].name+(net.format==="arena"?"":" · "+net.tries+" deneme")+" — kurucunun başlatması bekleniyor…";
 }
 $("roomStart").onclick=()=>{if(!net.host)return;
  const roster=net.players.slice(0,8).map(p=>({id:p.id,name:p.name}));
- send("start",{mode:net.mode,tries:net.tries,roster});
+ if(net.format==="arena"&&roster.length<2){$("lobbyMsg").textContent="Eleme Arenası için en az 2 kişi gerekli.";return}
+ send("start",{mode:net.mode,tries:net.tries,roster,format:net.format});
 };
 function onStart(P){
  if(!P.roster.some(r=>r.id===net.me))return; // sonradan gelen izler
  net.running=true;net.roster=P.roster;net.mode=P.mode;net.tries=P.tries;net.res={};net.i=-1;
+ net.format=P.format||"normal";net.alive=P.roster.map(r=>r.id);net.out=[];net.elimDone=false;net.round=0;
  cfg.mode=P.mode;cfg.tries=P.tries;
  st={online:true,players:[],p:0,t:0,phase:"netwait",timers:[]};
  show("play");setBg(C.idle);shape(null);$("live").innerHTML="";$("modeTag").textContent="";
- $("who").textContent=net.name+" · "+P.roster.length+" oyuncu";setText("Maç başlıyor!","Telefonu sıkı tut 👀");
+ $("who").textContent=net.name+" · "+P.roster.length+" oyuncu";setText(net.format==="arena"?"⚔️ Eleme Arenası!":"Maç başlıyor!",net.format==="arena"?"Her turda en yavaş elenir. Son kalan kazanır!":"Telefonu sıkı tut 👀");
  if(net.host){net.timer=setTimeout(()=>hostNext(),2000)}
 }
 function hostNext(){
  clearTimeout(net.timer);
+ if(net.format==="arena"&&net.i>=0&&!net.elimDone){hostElim(net.i);return}
+ net.elimDone=false;
  const i=net.i+1;
- if(i>=net.tries){send("end",{});return}
+ if(net.format==="arena"){if(net.alive.length<=1||i>=40){send("end",{});return}}
+ else if(i>=net.tries){send("end",{});return}
  const trial=genTrial(net.mode);
  send("trial",{i,trial});
  net.timer=setTimeout(()=>hostNext(),1200+trial.delay+5000); // yavaş kalanı bekleme
 }
+function score(r){return !r||r.err?Infinity:(r.ms==null?0:r.ms)} // hiç dokunmaması gereken doğru tur = 0
+function hostElim(i){
+ net.elimDone=true;
+ const R=net.res[i]||{};const sc=net.alive.map(id=>({id,s:score(R[id])}));
+ let out=sc.filter(x=>x.s===Infinity).map(x=>x.id);
+ if(out.length===0){const worst=Math.max(...sc.map(x=>x.s));const w=sc.filter(x=>x.s===worst);out=w.length<sc.length?w.map(x=>x.id):[]}
+ if(out.length>=net.alive.length)out=[]; // herkes elenirse tur tekrar
+ send("elim",{i,out});
+ net.timer=setTimeout(()=>hostNext(),3000);
+}
+function onElim({i,out}){
+ if(!net.running)return;
+ net.round=i+1;
+ out.forEach(id=>{net.alive=net.alive.filter(x=>x!==id);net.out.push({id,round:i+1})});
+ const nm=id=>(net.roster.find(r=>r.id===id)||{name:"?"}).name;
+ const meOut=out.includes(net.me);
+ if(meOut){vib([200,100,200]);setBg(C.bad);setText("Elendin! 💀",(net.alive.length>1?"Maçı izlemeye devam et":""))}
+ $("live").innerHTML=(out.length?out.map(id=>"❌ <b>"+esc(nm(id))+"</b> elendi!").join("<br>"):"🤝 Kimse elenmedi, tur tekrar!")+"<br><br>Kalan: "+net.alive.map(id=>esc(nm(id))).join(", ");
+ if(!meOut&&st&&st.phase==="netwait")$("sub").textContent=net.alive.length>1?"Sıradaki tur geliyor…":"";
+}
 function onTrial({i,trial}){
  if(!net.running||!st)return;
  net.i=i;net.res[i]=net.res[i]||{};
+ if(net.format==="arena"&&!net.alive.includes(net.me)){clearTimers();st.phase="netwait";setBg(C.idle);shape(null);$("target").style.display="none";
+  $("who").textContent=net.name+" · izleyici · Tur "+(i+1);$("modeTag").textContent=MODES[trial.cur].name;setText("👀 Tur "+(i+1),"Kalan "+net.alive.length+" oyuncu yarışıyor…");$("live").innerHTML="";return}
  clearTimers();st.trial=trial;st.cur=trial.cur;st.phase="prep";
  setBg(C.idle);shape(null);$("live").innerHTML="";
- $("who").textContent=net.name+" · "+(i+1)+"/"+net.tries;
+ $("who").textContent=net.name+" · "+(net.format==="arena"?"⚔️ Tur "+(i+1)+" · "+net.alive.length+" kişi kaldı":(i+1)+"/"+net.tries);
  $("modeTag").textContent=MODES[trial.cur].name+" · "+MODES[trial.cur].desc;
- setText("Deneme "+(i+1)+"/"+net.tries,"Hazırlan…");
+ setText(net.format==="arena"?"Tur "+(i+1):"Deneme "+(i+1)+"/"+net.tries,"Hazırlan…");
  later(()=>beginTrial(),1200);
 }
 function netFinish(r){
@@ -493,21 +527,37 @@ function netFinish(r){
 function onRes(R){
  if(!net.running)return;
  (net.res[R.i]=net.res[R.i]||{})[R.id]=R;
+ const need=net.format==="arena"?net.alive:net.roster.map(r=>r.id);
+ const done=()=>need.every(id=>net.res[R.i]&&net.res[R.i][id]);
  if(R.i===net.i){
-  const list=net.roster.map(p=>({name:p.name,r:net.res[R.i][p.id]})).filter(x=>x.r)
+  const list=net.roster.filter(p=>need.includes(p.id)).map(p=>({name:p.name,r:net.res[R.i][p.id]})).filter(x=>x.r)
    .sort((a,b)=>(a.r.err?1e9:a.r.ms==null?5e8:a.r.ms)-(b.r.err?1e9:b.r.ms==null?5e8:b.r.ms));
   $("live").innerHTML=list.map((x,k)=>(k+1)+". "+esc(x.name)+" — "+(x.r.err?"❌":x.r.ms==null?"✓":x.r.ms+" ms")).join("<br>");
-  if(st&&st.phase==="netwait"&&Object.keys(net.res[R.i]).length>=net.roster.length)$("sub").textContent="Sıradaki deneme geliyor…";
+  if(st&&st.phase==="netwait"&&done())$("sub").textContent=net.format==="arena"?"Kim elenecek? 😬":"Sıradaki deneme geliyor…";
  }
- if(net.host&&R.i===net.i&&Object.keys(net.res[R.i]).length>=net.roster.length){clearTimeout(net.timer);net.timer=setTimeout(()=>hostNext(),2500)}
+ if(net.host&&R.i===net.i&&done()&&!net.elimDone){clearTimeout(net.timer);net.timer=setTimeout(()=>hostNext(),2500)}
 }
 function onEnd(){
  if(!net.running)return;net.running=false;clearTimeout(net.timer);
+ if(net.format==="arena")return arenaResults();
  const players=net.roster.map(p=>{const P={id:p.id,name:p.name,times:[],errors:0,ok:0};
   for(let i=0;i<net.tries;i++){const r=(net.res[i]||{})[p.id];
    if(!r||r.err){P.errors++;P.times.push(PENALTY)}else{P.ok++;if(r.ms!=null)P.times.push(r.ms)}}
   return P});
  st.players=players;results();
+}
+function arenaResults(){
+ clearTimers();$("target").style.display="none";
+ const nm=id=>(net.roster.find(r=>r.id===id)||{name:"?"}).name;
+ const order=[...net.alive.map(id=>({id,round:null})),...net.out.slice().reverse()];
+ const rows=order.map(o=>({id:o.id,name:nm(o.id),round:o.round,best:null}));
+ if(rows.length>1)record(rows);
+ const medals=["🏆","🥈","🥉"];
+ $("resMode").textContent="⚔️ Eleme Arenası · "+MODES[net.mode].name+" · "+(net.round||0)+" tur";
+ $("resList").innerHTML=rows.map((r,i)=>'<div class="res'+(i===0?" gold":"")+'"><div class="n">'+(medals[i]||i+1)+'</div><div class="t"><b>'+esc(r.name)+(r.id===net.me?" (sen)":"")+'</b><div>'+(r.round==null?"Arenanın şampiyonu!":r.round+". turda elendi")+'</div></div></div>').join("");
+ $("netStatus").textContent="";
+ if(rows[0]&&rows[0].id===net.me)vib([50,50,50,50,300]);
+ show("results");
 }
 function backToLobby(){if(net.ch){st=null;show("lobby");renderLobby()}else{show("setup");renderSetup()}}
 (function(){const q=new URLSearchParams(location.search).get("oda");if(q&&/^[A-Za-z]{4}$/.test(q)){$("joinCode").value=q.toUpperCase();$("myName").value=localStorage.getItem("refleks_ad")||"";show("join");$("joinMsg").textContent="Davet edildin! Adını yazıp Katıl'a bas."}})();
