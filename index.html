@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111318">
+<title>Refleks Partisi</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;background:#111318;color:#f2f3f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+.screen.on{display:flex}
+h1{font-size:30px;margin:8px 0 4px}h2{font-size:20px;margin:18px 0 10px}
+.muted{color:#9aa0aa;font-size:15px}
+.scroll{overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{flex:1;min-width:44px;padding:14px 0;border-radius:12px;background:#1f232b;border:2px solid #2b303a;color:#f2f3f5;font-size:17px;font-weight:600}
+.chip.sel{border-color:#4ade80;background:#183a26}
+.mode{display:block;width:100%;text-align:left;padding:14px;margin-bottom:8px;border-radius:14px;background:#1f232b;border:2px solid #2b303a;color:#f2f3f5}
+.mode b{font-size:17px}.mode span{display:block;color:#9aa0aa;font-size:14px;margin-top:4px}
+.mode.sel{border-color:#4ade80;background:#183a26}
+input{width:100%;padding:12px;margin-bottom:8px;border-radius:10px;border:2px solid #2b303a;background:#1a1d24;color:#fff;font-size:16px;user-select:text;-webkit-user-select:text}
+.big{width:100%;padding:18px;border:0;border-radius:16px;background:#4ade80;color:#0b1a10;font-size:20px;font-weight:800;margin-top:12px}
+.ghost{background:#2b303a;color:#f2f3f5}
+#play{align-items:center;justify-content:center;text-align:center;touch-action:none;transition:background .05s}
+#play .who{position:absolute;top:max(16px,env(safe-area-inset-top));left:0;right:0;font-size:16px;opacity:.85}
+#msg{font-size:34px;font-weight:800;padding:0 16px}
+#sub{font-size:18px;margin-top:10px;opacity:.9;padding:0 16px}
+#shape{width:170px;height:170px;margin-bottom:24px;display:none}
+.res{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#1f232b;margin-bottom:8px}
+.res .n{font-size:22px;font-weight:800;width:34px;text-align:center}
+.res .t{flex:1}.res .t b{font-size:17px}.res .t div{color:#9aa0aa;font-size:13px}
+.res .s{font-size:20px;font-weight:800}
+.gold{background:#3a3216}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 6px;text-align:center;border-bottom:1px solid #2b303a}
+th{color:#9aa0aa;font-weight:600;font-size:13px}
+td:first-child,th:first-child{text-align:left}
+.h2h{padding:10px 12px;border-radius:10px;background:#1f232b;margin-bottom:6px;font-size:15px}
+.h2h small{color:#9aa0aa}
+#modeTag{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:0;right:0;font-size:15px;opacity:.8}
+</style>
+</head>
+<body>
+
+<!-- KURULUM -->
+<section id="setup" class="screen on">
+ <div class="scroll">
+  <h1>⚡ Refleks Partisi</h1>
+  <p class="muted">Aynı telefonda sırayla oynayın. En hızlı ortalama kazanır.</p>
+  <h2>Oyuncu sayısı</h2>
+  <div class="row" id="counts"></div>
+  <div id="names" style="margin-top:12px"></div>
+  <h2>Oyun modu</h2>
+  <div id="modes"></div>
+  <h2>Kişi başı deneme</h2>
+  <div class="row" id="tries"></div>
+ </div>
+ <button class="big" id="startBtn">Başla</button>
+ <button class="big ghost" id="tableBtn">📊 Genel Tablo</button>
+ <button class="big ghost" id="worldBtn">🌍 Çevrim İçi Tablo</button>
+</section>
+
+<!-- OYUN -->
+<section id="play" class="screen">
+ <div class="who" id="who"></div>
+ <svg id="shape" viewBox="0 0 100 100"></svg>
+ <div id="msg"></div>
+ <div id="sub"></div>
+ <div id="modeTag"></div>
+</section>
+
+<!-- SONUÇ -->
+<section id="results" class="screen">
+ <h1>🏆 Sonuçlar</h1>
+ <p class="muted" id="resMode"></p>
+ <div class="scroll" id="resList" style="margin-top:12px"></div>
+ <button class="big" id="againBtn">Tekrar oyna</button>
+ <p class="muted" id="netStatus" style="text-align:center;margin-top:8px"></p>
+ <button class="big ghost" id="resTableBtn">📊 Genel Tablo</button>
+ <button class="big ghost" id="resWorldBtn">🌍 Çevrim İçi Tablo</button>
+ <button class="big ghost" id="menuBtn">Menü</button>
+</section>
+
+<!-- ÇEVRİM İÇİ TABLO -->
+<section id="world" class="screen">
+ <h1>🌍 Çevrim İçi Tablo</h1>
+ <p class="muted">Herkesin en iyi ortalaması. Düşük süre = daha iyi.</p>
+ <div class="row" id="wModes" style="margin-top:12px"></div>
+ <div class="row" id="wTries" style="margin-top:8px"></div>
+ <div class="scroll" style="margin-top:12px">
+  <table><thead><tr><th>#</th><th style="text-align:left">Oyuncu</th><th>Ort.</th><th>En iyi</th><th>Oyun</th></tr></thead><tbody id="wBody"></tbody></table>
+ </div>
+ <button class="big" id="worldBack">Geri</button>
+</section>
+
+<!-- GENEL TABLO -->
+<section id="table" class="screen">
+ <h1>📊 Genel Tablo</h1>
+ <p class="muted">Bu telefonda oynanan tüm çok oyunculu maçlar. Galibiyet = maçı 1. bitirmek. Puan: her maçta geçtiğin her rakip için 1.</p>
+ <div class="scroll" style="margin-top:12px">
+  <table><thead><tr><th>Oyuncu</th><th>Maç</th><th>Gal.</th><th>Puan</th><th>En iyi</th></tr></thead><tbody id="tblBody"></tbody></table>
+  <h2>Karşılaşmalar</h2>
+  <div id="h2hList"></div>
+ </div>
+ <button class="big" id="tableBack">Geri</button>
+ <button class="big ghost" id="resetBtn">Tabloyu sıfırla</button>
+</section>
+
+<script>
+/* ===== ÇEVRİM İÇİ AYARLAR (Supabase) ===== */
+const SUPA_URL="https://praizykvahveebcfgsxz.supabase.co";   // örn: https://abcd1234.supabase.co
+const SUPA_KEY="sb_publishable_PKGhPFKh9ZcljMIysDE1bw_zrusg40S";   // "Publishable key" (sb_publishable_...) — gizli anahtarı ASLA buraya koymayın
+const ONLINE=!!(SUPA_URL&&SUPA_KEY);
+
+const MODES={
+ classic:{name:"Klasik",desc:"Ekran yeşile dönünce dokun. Erken dokunma ceza."},
+ fake:{name:"Sahte Sinyal",desc:"Bazen sahte renk çıkar. Sadece YEŞİLE dokun."},
+ chaos:{name:"Kaos",desc:"🟢 daire = dokun · 🔵 kare = basılı tut · 🔴 üçgen = dokunma!"},
+ mix:{name:"Hepsi Bir Arada",desc:"Her denemede modlardan biri rastgele gelir. Gerçek refleks ustası testi."}
+};
+const SINGLE=["classic","fake","chaos"];
+const PENALTY=1000;            // hata = 1000 ms sayılır
+const HOLD_MS=600, NOGO_MS=1400;
+const C={wait:"#b3261e",go:"#16a34a",idle:"#1f232b",bad:"#7c2d12",ok:"#14532d"};
+
+let cfg={count:2,mode:"classic",tries:5,names:[]};
+let st=null;
+
+const $=id=>document.getElementById(id);
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id))}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+
+/* ---------- kurulum ---------- */
+function chips(el,vals,cur,fn){el.innerHTML="";vals.forEach(v=>{const b=document.createElement("button");b.className="chip"+(v===cur?" sel":"");b.textContent=v;b.onclick=()=>fn(v);el.appendChild(b)})}
+function renderSetup(){
+ chips($("counts"),[1,2,3,4,5,6,7,8],cfg.count,v=>{saveNames();cfg.count=v;renderSetup()});
+ chips($("tries"),[3,5,10],cfg.tries,v=>{cfg.tries=v;renderSetup()});
+ const n=$("names");n.innerHTML="";
+ for(let i=0;i<cfg.count;i++){const inp=document.createElement("input");inp.maxLength=14;inp.placeholder="Oyuncu "+(i+1);inp.value=cfg.names[i]||"";n.appendChild(inp)}
+ const m=$("modes");m.innerHTML="";
+ for(const k in MODES){const b=document.createElement("button");b.className="mode"+(k===cfg.mode?" sel":"");b.innerHTML="<b>"+MODES[k].name+"</b><span>"+MODES[k].desc+"</span>";b.onclick=()=>{saveNames();cfg.mode=k;renderSetup()};m.appendChild(b)}
+}
+function saveNames(){const ins=$("names").querySelectorAll("input");ins.forEach((x,i)=>cfg.names[i]=x.value.trim())}
+$("startBtn").onclick=()=>{saveNames();startGame()};
+$("againBtn").onclick=startGame;
+$("menuBtn").onclick=()=>{show("setup");renderSetup()};
+
+/* ---------- oyun akışı ---------- */
+function startGame(){
+ const players=[];for(let i=0;i<cfg.count;i++)players.push({name:cfg.names[i]||("Oyuncu "+(i+1)),times:[],errors:0,ok:0});
+ st={players,p:0,t:0,phase:"ready",timers:[]};
+ show("play");readyScreen();
+}
+function clearTimers(){st.timers.forEach(clearTimeout);st.timers=[]}
+function later(fn,ms){st.timers.push(setTimeout(fn,ms))}
+function setBg(c){$("play").style.background=c}
+function setText(a,b){$("msg").textContent=a;$("sub").textContent=b||""}
+function who(){const P=st.players[st.p];$("who").textContent=P.name+" · "+(st.t+1)+"/"+cfg.tries+(cfg.count>1?"  ·  Oyuncu "+(st.p+1)+"/"+cfg.count:"")}
+function shape(kind){
+ const s=$("shape");if(!kind){s.style.display="none";return}
+ s.style.display="block";
+ s.innerHTML=kind==="tap"?'<circle cx="50" cy="50" r="46" fill="#22c55e"/>':
+  kind==="hold"?'<rect x="6" y="6" width="88" height="88" rx="10" fill="#3b82f6"/>':
+  '<polygon points="50,4 96,94 4,94" fill="#ef4444"/>';
+}
+
+function readyScreen(){
+ clearTimers();st.phase="ready";
+ st.cur=cfg.mode==="mix"?SINGLE[Math.floor(Math.random()*3)]:cfg.mode;
+ $("modeTag").textContent=MODES[st.cur].name+" · "+MODES[st.cur].desc;setBg(C.idle);shape(null);who();
+ setText(st.t===0?st.players[st.p].name+" hazır mı?":"Hazır olunca dokun", st.t===0?"Telefonu al ve başlamak için dokun":"");
+}
+function beginTrial(){
+ st.phase="wait";setBg(C.wait);shape(null);setText("Bekle…");
+ const delay=1500+Math.random()*3000;
+ if(st.cur==="fake"&&Math.random()<0.6){
+  // bir ya da iki sahte sinyal
+  const fakes=[["#eab308","SARI"],["#2563eb","MAVİ"],["#0d9488","TURKUAZ"]];
+  const f=fakes[Math.floor(Math.random()*fakes.length)];
+  const at=600+Math.random()*(delay-900);
+  later(()=>{if(st.phase!=="wait")return;st.phase="fake";setBg(f[0]);setText("")},at);
+  later(()=>{if(st.phase!=="fake")return;st.phase="wait";setBg(C.wait);setText("Bekle…")},at+450);
+ }
+ later(()=>signal(),delay);
+}
+function signal(){
+ if(st.phase!=="wait")return;
+ let kind="tap";
+ if(st.cur==="chaos"){const r=Math.random();kind=r<0.5?"tap":r<0.75?"hold":"nogo"}
+ st.kind=kind;
+ if(st.cur==="chaos"){setBg(C.idle);shape(kind);setText("")}else{setBg(C.go);setText("DOKUN!")}
+ requestAnimationFrame(t=>{st.t0=performance.now();st.phase="go";
+  if(kind==="nogo")later(()=>{if(st.phase==="go")finish({ok:true,msg:"Doğru! Dokunmadın 👍"})},NOGO_MS);
+ });
+}
+function finish(r){
+ clearTimers();st.phase="result";shape(null);$("modeTag").textContent="";
+ const P=st.players[st.p];
+ if(r.err){P.errors++;P.times.push(PENALTY);setBg(C.bad);vib([60,40,60])}
+ else{P.ok++;if(r.ms!=null)P.times.push(r.ms);setBg(C.ok);vib(20)}
+ setText(r.msg,r.sub||"Devam için dokun");
+ st.lock=performance.now()+400; // yanlışlıkla geçmeyi engelle
+}
+function next(){
+ st.t++;
+ if(st.t>=cfg.tries){st.t=0;st.p++;
+  if(st.p>=cfg.count)return results();
+ }
+ readyScreen();
+}
+
+/* ---------- dokunma ---------- */
+const play=$("play");
+play.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ const now=performance.now();
+ switch(st&&st.phase){
+  case "ready":beginTrial();break;
+  case "wait":finish({err:true,msg:"Çok erken! ❌",sub:"+"+PENALTY+" ms ceza"});break;
+  case "fake":finish({err:true,msg:"Sahte sinyal! ❌",sub:"Sadece yeşile dokun · +"+PENALTY+" ms"});break;
+  case "go":{
+   const ms=Math.round(now-st.t0);
+   if(st.kind==="tap")finish({ms,msg:ms+" ms"});
+   else if(st.kind==="nogo")finish({err:true,msg:"Kırmızıya dokunmak yok! ❌",sub:"+"+PENALTY+" ms ceza"});
+   else{ // hold
+    st.phase="holding";st.holdMs=ms;setText("Tut…");
+    later(()=>{if(st.phase==="holding")finish({ms:st.holdMs,msg:st.holdMs+" ms",sub:"Güzel tuttun! Devam için dokun"})},HOLD_MS);
+   }
+   break;}
+  case "result":if(now>st.lock)next();break;
+ }
+},{passive:false});
+function release(){if(st&&st.phase==="holding")finish({err:true,msg:"Erken bıraktın! ❌",sub:"Mavi kareyi basılı tut · +"+PENALTY+" ms"})}
+play.addEventListener("pointerup",release);
+play.addEventListener("pointercancel",release);
+document.addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&st&&["wait","fake","go","holding"].includes(st.phase)){clearTimers();readyScreen()}});
+
+/* ---------- sonuçlar ---------- */
+function results(){
+ clearTimers();
+ const rows=st.players.map(P=>{const avg=P.times.length?Math.round(P.times.reduce((a,b)=>a+b,0)/P.times.length):Infinity;
+  const real=P.times.filter(x=>x!==PENALTY);const best=real.length?Math.min(...real):null;return{...P,avg,best}});
+ rows.sort((a,b)=>a.avg-b.avg);
+ if(rows.length>1)record(rows);else st.rec=practice(rows[0]);
+ submitOnline(rows);
+ $("resMode").textContent=MODES[cfg.mode].name+" · kişi başı "+cfg.tries+" deneme · hata = "+PENALTY+" ms";
+ const medals=["🥇","🥈","🥉"];
+ $("resList").innerHTML=rows.map((r,i)=>'<div class="res'+(i===0?" gold":"")+'"><div class="n">'+(medals[i]||i+1)+'</div><div class="t"><b>'+esc(r.name)+'</b><div>En iyi: '+(r.best!=null?r.best+" ms":"—")+' · Hata: '+r.errors+'</div></div><div class="s">'+(isFinite(r.avg)?r.avg+" ms":"—")+'</div></div>').join("");
+ if(rows.length===1&&st.rec){const r=st.rec;$("resList").innerHTML+='<div class="res'+(r.newAvg||r.newBest?" gold":"")+'"><div class="n">🎯</div><div class="t"><b>Antrenman rekorların ('+MODES[cfg.mode].name+')</b><div>'+(r.newAvg?"🎉 Yeni ortalama rekoru! ":"")+(r.newBest?"⚡ Yeni en hızlı tepki! ":"")+'Toplam antrenman: '+r.sessions+'</div></div><div class="s" style="font-size:15px;text-align:right">Ort. '+(r.avg!=null?r.avg+' ms':'—')+'<br>En iyi '+(r.best!=null?r.best+" ms":"—")+'</div></div>'}
+ show("results");
+}
+/* ---------- kalıcı genel tablo ---------- */
+const KEY="refleks_tablo_v1";
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{players:{},pairs:{}}}catch(e){return{players:{},pairs:{}}}}
+function store(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
+const norm=s=>s.trim().toLocaleLowerCase("tr");
+function record(rows){
+ const d=load(),n=rows.length;
+ rows.forEach((r,i)=>{const k=norm(r.name);const p=d.players[k]||(d.players[k]={name:r.name,matches:0,wins:0,points:0,best:null});
+  p.name=r.name;p.matches++;if(i===0)p.wins++;p.points+=n-1-i;if(r.best!=null&&(p.best==null||r.best<p.best))p.best=r.best});
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){ // i, j'nin önünde bitirdi
+  const a=norm(rows[i].name),b=norm(rows[j].name);if(a===b)continue;
+  const key=[a,b].sort().join("|");const q=d.pairs[key]||(d.pairs[key]={games:0,w:{}});
+  q.games++;q.w[a]=(q.w[a]||0)+1;q.w[b]=q.w[b]||0;
+ }
+ store(d);
+}
+function practice(r){
+ const d=load();d.practice=d.practice||{};const k=norm(r.name)+"|"+cfg.mode+"|"+cfg.tries;
+ const p=d.practice[k]||(d.practice[k]={avg:null,best:null,sessions:0});p.sessions++;
+ const newAvg=isFinite(r.avg)&&(p.avg==null||r.avg<p.avg);if(newAvg)p.avg=r.avg;
+ const newBest=r.best!=null&&(p.best==null||r.best<p.best);if(newBest)p.best=r.best;
+ store(d);if(newAvg||newBest)vib([30,30,30,30,120]);
+ return{...p,newAvg,newBest};
+}
+/* ---------- çevrim içi ---------- */
+function api(path,opt){opt=opt||{};return fetch(SUPA_URL.replace(/\/$/,"")+"/rest/v1/"+path,{...opt,headers:{apikey:SUPA_KEY,"Content-Type":"application/json",...(opt.headers||{})}})
+ .then(r=>{if(!r.ok)throw new Error(r.status);return r.status===201||r.status===204?null:r.json()})}
+function submitOnline(rows){
+ const ns=$("netStatus");
+ if(!ONLINE){ns.textContent="Çevrim içi tablo henüz bağlı değil.";return}
+ const body=rows.filter(r=>isFinite(r.avg)).map(r=>({name:r.name.slice(0,14),mode:cfg.mode,tries:cfg.tries,avg_ms:Math.max(80,Math.min(5000,r.avg)),best_ms:r.best,errors:Math.min(10,r.errors),party:rows.length>1}));
+ if(!body.length){ns.textContent="";return}
+ ns.textContent="🌍 Skor gönderiliyor…";
+ api("scores",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(body)})
+  .then(()=>ns.textContent="🌍 Skor çevrim içi tabloya gönderildi ✓")
+  .catch(()=>ns.textContent="🌍 Gönderilemedi (internet bağlantısını kontrol et)");
+}
+let wMode="classic",wTries=5,worldFrom="setup";
+function showWorld(from){if(from)worldFrom=from;show("world");
+ chips($("wModes"),Object.keys(MODES).map(k=>MODES[k].name),MODES[wMode].name,v=>{wMode=Object.keys(MODES).find(k=>MODES[k].name===v);showWorld()});
+ chips($("wTries"),[3,5,10],wTries,v=>{wTries=v;showWorld()});
+ const b=$("wBody");
+ if(!ONLINE){b.innerHTML='<tr><td colspan="5" class="muted">Çevrim içi tablo henüz bağlı değil.</td></tr>';return}
+ b.innerHTML='<tr><td colspan="5" class="muted">Yükleniyor…</td></tr>';
+ const me=new Set(cfg.names.filter(Boolean).map(norm));
+ api("leaderboard?select=name,avg_ms,best_ms,games&mode=eq."+wMode+"&tries=eq."+wTries+"&order=avg_ms.asc&limit=100")
+  .then(list=>{b.innerHTML=list.length?list.map((r,i)=>'<tr'+(me.has(norm(r.name))?' style="background:#183a26"':'')+'><td>'+(["🥇","🥈","🥉"][i]||i+1)+'</td><td style="text-align:left">'+esc(r.name)+'</td><td><b>'+r.avg_ms+'</b></td><td>'+(r.best_ms!=null?r.best_ms:"—")+'</td><td>'+r.games+'</td></tr>').join(""):'<tr><td colspan="5" class="muted">Bu modda henüz skor yok. İlk sen ol!</td></tr>'})
+  .catch(()=>b.innerHTML='<tr><td colspan="5" class="muted">Yüklenemedi. İnternet bağlantını kontrol et.</td></tr>');
+}
+$("worldBtn").onclick=()=>{saveNames();showWorld("setup")};
+$("resWorldBtn").onclick=()=>showWorld("results");
+$("worldBack").onclick=()=>{show(worldFrom);if(worldFrom==="setup")renderSetup()};
+
+function showTable(from){
+ const d=load();const ps=Object.values(d.players).sort((a,b)=>b.wins-a.wins||b.points-a.points||a.matches-b.matches);
+ $("tblBody").innerHTML=ps.length?ps.map((p,i)=>'<tr><td>'+(i<3?["🥇","🥈","🥉"][i]+" ":"")+esc(p.name)+'</td><td>'+p.matches+'</td><td><b>'+p.wins+'</b></td><td>'+p.points+'</td><td>'+(p.best!=null?p.best+" ms":"—")+'</td></tr>').join("")
+  :'<tr><td colspan="5" class="muted">Henüz çok oyunculu maç yok.</td></tr>';
+ const prs=Object.entries(d.pairs).sort((a,b)=>b[1].games-a[1].games);
+ $("h2hList").innerHTML=prs.length?prs.map(([k,q])=>{const [a,b]=k.split("|");const na=(d.players[a]||{name:a}).name,nb=(d.players[b]||{name:b}).name;
+  return '<div class="h2h"><b>'+esc(na)+'</b> '+(q.w[a]||0)+' – '+(q.w[b]||0)+' <b>'+esc(nb)+'</b><br><small>'+q.games+' karşılaşma</small></div>'}).join("")
+  :'<p class="muted">Karşılaşma yok.</p>';
+ $("resetBtn").textContent="Tabloyu sıfırla";resetArm=false;
+ tableFrom=from;show("table");
+}
+let tableFrom="setup",resetArm=false;
+$("tableBtn").onclick=()=>{saveNames();showTable("setup")};
+$("resTableBtn").onclick=()=>showTable("results");
+$("tableBack").onclick=()=>{show(tableFrom);if(tableFrom==="setup")renderSetup()};
+$("resetBtn").onclick=()=>{if(!resetArm){resetArm=true;$("resetBtn").textContent="Emin misin? Tekrar dokun";return}
+ const d=load();store({players:{},pairs:{},practice:d.practice||{}});showTable(tableFrom)};
+
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+renderSetup();
+</script>
+</body>
+</html>
