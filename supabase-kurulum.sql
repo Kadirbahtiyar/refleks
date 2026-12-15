@@ -4,7 +4,7 @@
 create table if not exists public.scores (
   id          bigint generated always as identity primary key,
   name        text    not null check (char_length(btrim(name)) between 1 and 14),
-  mode        text    not null check (mode in ('classic','fake','chaos','mix')),
+  mode        text    not null check (mode in ('classic','fake','chaos','aim','audio','mix')),
   tries       int     not null check (tries in (3,5,10)),
   avg_ms      int     not null check (avg_ms between 80 and 5000),
   best_ms     int     check (best_ms is null or best_ms between 80 and 5000),
@@ -33,3 +33,7 @@ grant select on public.leaderboard to anon, authenticated;
 
 -- Yeni Supabase projelerinde tablo izinleri otomatik verilmiyor:
 grant select, insert on public.scores to anon, authenticated;
+
+-- Ses ve Nişan modları eklendiğinde (mevcut kurulumu güncellemek için):
+alter table public.scores drop constraint if exists scores_mode_check;
+alter table public.scores add constraint scores_mode_check check (mode in ('classic','fake','chaos','aim','audio','mix'));
